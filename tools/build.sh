@@ -14,7 +14,7 @@ archive=$vk/.deps/native/radv-release/lib/libvulkan_radeon.ps5.a
 out=$HOME/ps5/xog-writefix/build
 # RELEASE=1: the release, over the old XPSemu (PPSA97358, "XPSemu"); else the test app.
 if [ -n "${RELEASE:-}" ]; then ID=PPSA97358; NAME="XPSemu"; CONTENT=XEMUPS5000000001
-else ID=PPSA97360; NAME="XPSemu V3.5"; CONTENT=XOG0000000000001; fi
+else ID=PPSA97360; NAME="XPSemu V3.6"; CONTENT=XOG0000000000001; fi
 export ID NAME CONTENT
 th="$B/ps5/include/xog_title.h"
 want="#define XOG_TITLE \"$ID\""
