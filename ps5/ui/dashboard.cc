@@ -4683,27 +4683,8 @@ void DashboardScene::HandleInputInner()
                 UiSoundPlay(UI_SOUND_ERROR);
                 xemu_queue_notification("No Xbox dashboard on the hard disk: put its files in /data/xpsemu/hdd/Partition2");
             } else {
-                static const char *const kAvpack[] = { "hdtv", "standard", "svideo", "scart", "vga", "standard" };
-                char video[32];
-                snprintf(video, sizeof(video), "video=%x", 0x80000u);
-                std::string lines = "none\ndash\nkey=dashboard\nname=Xbox Dashboard\n";
-                lines += "scale=" + std::to_string(g_cfg.scale) + "\n";
-                lines += g_cfg.upscale == CONFIG_UPSCALE_SHARP ? "upscale=sgsr\n" :
-                         g_cfg.upscale == CONFIG_UPSCALE_CAS ? "upscale=cas\n" : "upscale=bilinear\n";
-                lines += "af=" + std::to_string(g_cfg.af) + "\n";
-                if (g_cfg.fastforward) {
-                    lines += "ff=1\n";    // patch 253
-                }
-                lines += "cas=" + std::to_string(g_cfg.cas) + "\ntexsharp=" + std::string("0") +
-                         "\ncrt=" + std::to_string(g_cfg.crt) + "\n";     // patch 247
-                lines += "volume=" + std::to_string(g_cfg.volume) + "\n";
-                lines += "fps=" + std::to_string(g_cfg.fps) + "\n";
-                lines += std::string("avpack=") + kAvpack[std::clamp(g_cfg.avpack, 0, 5)] + "\n";
-                {
-                    std::string why;
-                    lines += "lang=" + std::to_string(GameLanguageFor(nullptr, &why)) + "\n";
-                }
-                lines += std::string(video) + "\n";
+                std::string why;
+                const std::string lines = XogDashboardStartLines(g_cfg, GameLanguageFor(nullptr, &why));
                 UiSoundPlay(UI_SOUND_LAUNCH);
                 m_start_lines = lines;
                 m_start_at = ImGui::GetTime() + 0.5;

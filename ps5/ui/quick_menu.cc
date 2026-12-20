@@ -330,6 +330,7 @@ std::vector<int> VisibleRows()
 {
     std::vector<int> rows = { R_RESUME };
     if (getenv("XOG_XBOX_DASH")) {
+        rows.push_back(R_SHAPE);    // its aspect ratio, kept in Settings (dashboard_aspect) for its next start
         rows.push_back(R_HOME);     // patch 259 (user): the Xbox dashboard isn't a game: Resume and Back to home only
         return rows;
     }
@@ -904,6 +905,19 @@ void Remember()
             nc_log("xog-qm", "trainer options saved: %s", g.tr_opts.c_str());
         }
         g.tr_dirty = false;
+    }
+    if (getenv("XOG_XBOX_DASH")) {
+        // The Xbox dashboard has no game profile: its aspect ratio is a setting of XPSemu's,
+        // read when it next starts it (dashboard.cc). g.shape's 0-3 are CONFIG_DASH_ASPECT_*.
+        if (g.changed && ((g.dirty >> R_SHAPE) & 1u)) {
+            xemu_settings_load();
+            g_cfg.dashboard_aspect = g.shape;
+            xemu_settings_save();
+            nc_log("xog-qm", "dashboard aspect ratio saved: %s", ShapeOption(g.shape));
+        }
+        g.changed = false;
+        g.dirty = 0;
+        return;
     }
     if (!g.changed || g.key.empty()) {
         return;
@@ -1678,7 +1692,7 @@ void Draw(double now, float k)
         case R_FPS: name = "FPS counter"; snprintf(value, sizeof(value), "%s", g.fps == 2 ? "Full" : g.fps ? "FPS" : "Off"); break;
         case R_SHAPE: {
             static const char *const shapes[] = { "Auto", "4:3", "16:9", "Stretch" };
-            name = "Screen shape";
+            name = getenv("XOG_XBOX_DASH") ? "Aspect ratio" : "Screen shape";
             snprintf(value, sizeof(value), "%s", shapes[g.shape]);
             break;
         }
