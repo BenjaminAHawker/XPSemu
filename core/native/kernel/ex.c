@@ -352,6 +352,36 @@ static void eeprom_upgrade(void)
     nc_log("hakuX-native", "ex: the console has an identity of its own for the network (its HD key kept)");
 }
 
+/* Xbox Live through Insignia (net=nat): an HD key of the console's own, at
+ * random as xemu's EEPROMs have, in place of the one every console here had
+ * (k_legacy_hd_key). Insignia identifies a console by it with its serial
+ * number and online key, and refused sign-in (KRB-ERROR 12) with the shared
+ * one. The image before is kept beside it (eeprom-shared-hdkey.bin, never
+ * overwritten): put back, the saves locked to the console with the old key
+ * load again. The console then registers again with Insignia's Setup
+ * Assistant. */
+static void eeprom_own_hd_key(void)
+{
+    if (nc_net_mode() != NC_NET_NAT || g_sec_plain || memcmp(g_sec + 0x1C, k_legacy_hd_key, 16)) {
+        return;
+    }
+    char bak[340];
+    snprintf(bak, sizeof(bak), "%s/eeprom-shared-hdkey.bin", nc_io_hdd_root());
+    if (access(bak, F_OK) != 0) {
+        FILE *out = fopen(bak, "wb");
+        const bool ok = out && fwrite(g_eeprom, 1, sizeof(g_eeprom), out) == sizeof(g_eeprom);
+        if (!out || fclose(out) != 0 || !ok) {
+            nc_log("hakuX-native", "ex: couldn't keep the EEPROM in %s: its HD key stays", bak);
+            return;
+        }
+    }
+    arc4random_buf(g_sec + 0x1C, 16);
+    eeprom_seal();
+    eeprom_store();
+    nc_log("hakuX-native", "ex: the console has an HD key of its own for Xbox Live (the shared one's image kept in %s)",
+           bak);
+}
+
 /* The app asked for a new identity (<hdd>/eeprom.renew): another console on
  * the network had this one's (nc_net_twin), the hard disk copied from one
  * device to the other. */
@@ -409,6 +439,7 @@ static uint8_t *eeprom(NcKernel *k)
             }
             eeprom_upgrade();
             eeprom_renew();
+            eeprom_own_hd_key();
         }
         /* The regions follow the running title (a library mixes NTSC and
          * PAL discs); the rest stays as stored. A title always sees the
