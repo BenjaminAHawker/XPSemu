@@ -389,3 +389,31 @@ int rx_mkstemp(char *tmpl)
     }
     return -1;
 }
+
+/* libslirp's ioctl (tools/build.sh: -Dioctl=rx_slirp_ioctl for its sources only). The PS5 refuses
+ * FIONREAD on sockets (EPERM), and libslirp asks it before every UDP datagram it takes, so none was
+ * ever read and the Xbox's DNS answers never came (Insignia's "Failed to connect to the server").
+ * Its answer instead: the next datagram's length, peeked. */
+#include <stdarg.h>
+#include <sys/ioctl.h>
+#include <sys/socket.h>
+#include <sys/filio.h>
+
+int rx_slirp_ioctl(int fd, unsigned long req, ...)
+{
+    va_list ap;
+    va_start(ap, req);
+    void *arg = va_arg(ap, void *);
+    va_end(ap);
+    const int r = ioctl(fd, req, arg);
+    if (r == 0 || req != FIONREAD || !arg) {
+        return r;
+    }
+    static uint8_t peek[65536];     /* the network thread's only: libslirp runs on it alone */
+    const ssize_t n = recv(fd, peek, sizeof(peek), MSG_PEEK | MSG_DONTWAIT);
+    if (n < 0) {
+        return r;
+    }
+    *(int *)arg = (int)n;
+    return 0;
+}

@@ -83,7 +83,7 @@ one() {
     *.cc) std="-std=gnu++20 -DXPSEMU_DEV=0 -DPSEMU_CUSTOM_DASHBOARD=1 -DXPS_EMBEDDED_MUSIC=1 -DIMGUI_DEFINE_MATH_OPERATORS" ;;
     */imgui/*.cpp) std="-std=gnu++20" ;;
     */framegen/src/*.cpp) std="-std=gnu++20 -include volk.h -I $B/ps5/framegen/include -I $B/ps5/framegen/src" ;;
-    */libslirp/src/*.c|native/net/slirp/glib.c) std="-std=gnu11 -I $SLIRP_GLIB -include signal.h" ;;   # net/slirp/glib.h before the HLE's GLib subset; signal.h: misc.c's sigprocmask (glibc brings it)
+    */libslirp/src/*.c|native/net/slirp/glib.c) std="-std=gnu11 -I $SLIRP_GLIB -include signal.h -Dioctl=rx_slirp_ioctl" ;;   # net/slirp/glib.h before the HLE's GLib subset; signal.h: misc.c's sigprocmask (glibc brings it); ioctl: FIONREAD (ps5/src/libc_ps5.c)
     */libchdr/*.c) std="-std=gnu11 -I $deps/libchdr/deps/lzma-26.02/include -I $deps/libchdr/deps/zstd-1.5.7 -I $deps/libchdr/deps/miniz-3.1.2 -DWANT_RAW_DATA_SECTOR=1 -DWANT_SUBCODE=1 -DVERIFY_BLOCK_CRC=1 -DZSTD_DISABLE_ASM=1" ;;    *.cpp) std="-std=gnu++17" ;;
     *.S)
       if PS5_PAYLOAD_SDK="$sdk" sh "$vk/tooling/prospero-clang18" -c "$f" -o "$o" > "$out/err/$n.txt" 2>&1; then
