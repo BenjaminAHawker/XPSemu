@@ -53,3 +53,40 @@ TEST(dash_start_follows_settings)
     c.avpack = 42;          // out of range: clamped to the last (RF, sent as "standard")
     CHECK(Has(XogDashboardStartLines(c, 1), "avpack=standard"));
 }
+
+TEST(net_start_off_sends_nothing)
+{
+    XogConfig c;    // Off by default: the dashboard's start is as before
+    CHECK(XogNetStartLines(c).empty());
+    c.net = 99;
+    CHECK(XogNetStartLines(c).empty());
+}
+
+TEST(net_start_lines_match_the_core)
+{
+    // core/native/net/net.c takes net=off|nat|lan|kai and dns=A.B.C.D[,A.B.C.D]
+    XogConfig c;
+    c.net = CONFIG_NET_INSIGNIA;
+    CHECK_EQ(XogNetStartLines(c), std::string("net=nat\n"));
+    c.net_dns = "192.168.1.50";
+    CHECK_EQ(XogNetStartLines(c), std::string("net=nat\ndns=192.168.1.50\n"));
+    c.net = CONFIG_NET_LAN;
+    CHECK_EQ(XogNetStartLines(c), std::string("net=lan\n"));
+}
+
+TEST(net_start_dns_cannot_add_lines)
+{
+    XogConfig c;
+    c.net = CONFIG_NET_INSIGNIA;
+    c.net_dns = "1.2.3.4\nnodash\r ,5.6.7.8";
+    CHECK_EQ(XogNetStartLines(c), std::string("net=nat\ndns=1.2.3.4,5.6.7.8\n"));
+    c.net_dns = "\n";
+    CHECK_EQ(XogNetStartLines(c), std::string("net=nat\n"));
+}
+
+TEST(dash_start_carries_the_network)
+{
+    XogConfig c;
+    c.net = CONFIG_NET_INSIGNIA;
+    CHECK(Has(XogDashboardStartLines(c, 1), "net=nat"));
+}

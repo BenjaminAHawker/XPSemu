@@ -32,5 +32,25 @@ std::string XogDashboardStartLines(const XogConfig &c, int language)
     case CONFIG_DASH_ASPECT_STRETCH: lines += "aspect=stretch\n"; break;
     default: break;
     }
+    lines += XogNetStartLines(c);
     return lines;
+}
+
+std::string XogNetStartLines(const XogConfig &c)
+{
+    switch (c.net) {
+    case CONFIG_NET_INSIGNIA: {
+        // The core's NAT gives the Xbox Insignia's DNS by itself; dns= only for your own (an ISP that blocks
+        // Insignia's, a local insigniaDNS). Only an address list's characters reach the start file.
+        std::string dns;
+        for (char ch : c.net_dns) {
+            if ((ch >= '0' && ch <= '9') || ch == '.' || ch == ',') {
+                dns += ch;
+            }
+        }
+        return dns.empty() ? "net=nat\n" : "net=nat\ndns=" + dns + "\n";
+    }
+    case CONFIG_NET_LAN: return "net=lan\n";
+    default: return "";     // no line: the core's default, no network (cable out)
+    }
 }

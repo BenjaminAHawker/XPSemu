@@ -42,7 +42,8 @@ COMMON="-O2 -march=znver2 -w -fno-delete-null-pointer-checks -ffunction-sections
 
 list_sources() {
   # hakuX's own lists (native/CMakeLists.txt, cmake/hle.cmake), less FEX and Android.
-  grep -oE '(core|dev|net|kernel|state)/[a-z0-9_/]+\.c' native/CMakeLists.txt | grep -v 'net/slirp' | grep -v 'net/nat' | grep -vx 'core/xbe\.c' | sed 's#^#native/#'
+  grep -oE '(core|dev|net|kernel|state)/[a-z0-9_/]+\.c' native/CMakeLists.txt | grep -vx 'core/xbe\.c' | sed 's#^#native/#'
+  ls "$deps"/libslirp/src/*.c   # the NAT backend's TCP/IP stack (net/nat.c: Insignia), as CMakeLists.txt's nc_slirp
   echo hw/xbox/hle/core/xbe.c
   echo native/core/trainer.c   # trainers (patch 246): not in hakuX's lists
   # Sega Chihiro base boards (phase 3): not in hakuX's lists
@@ -82,6 +83,7 @@ one() {
     *.cc) std="-std=gnu++20 -DXPSEMU_DEV=0 -DPSEMU_CUSTOM_DASHBOARD=1 -DXPS_EMBEDDED_MUSIC=1 -DIMGUI_DEFINE_MATH_OPERATORS" ;;
     */imgui/*.cpp) std="-std=gnu++20" ;;
     */framegen/src/*.cpp) std="-std=gnu++20 -include volk.h -I $B/ps5/framegen/include -I $B/ps5/framegen/src" ;;
+    */libslirp/src/*.c|native/net/slirp/glib.c) std="-std=gnu11 -I $SLIRP_GLIB -include signal.h" ;;   # net/slirp/glib.h before the HLE's GLib subset; signal.h: misc.c's sigprocmask (glibc brings it)
     */libchdr/*.c) std="-std=gnu11 -I $deps/libchdr/deps/lzma-26.02/include -I $deps/libchdr/deps/zstd-1.5.7 -I $deps/libchdr/deps/miniz-3.1.2 -DWANT_RAW_DATA_SECTOR=1 -DWANT_SUBCODE=1 -DVERIFY_BLOCK_CRC=1 -DZSTD_DISABLE_ASM=1" ;;    *.cpp) std="-std=gnu++17" ;;
     *.S)
       if PS5_PAYLOAD_SDK="$sdk" sh "$vk/tooling/prospero-clang18" -c "$f" -o "$o" > "$out/err/$n.txt" 2>&1; then
@@ -97,7 +99,15 @@ one() {
   fi
 }
 export -f one
-export out vk sdk COMMON REBUILD
+# libslirp's version header, as CMakeLists.txt configures it (4.7.0)
+mkdir -p "$out/slirp"
+sed -e 's/@SLIRP_MAJOR_VERSION@/4/' -e 's/@SLIRP_MINOR_VERSION@/7/' -e 's/@SLIRP_MICRO_VERSION@/0/' \
+    -e 's/@SLIRP_VERSION_STRING@/"4.7.0"/' "$deps/libslirp/src/libslirp-version.h.in" > "$out/slirp/libslirp-version.h.new"
+cmp -s "$out/slirp/libslirp-version.h.new" "$out/slirp/libslirp-version.h" || mv "$out/slirp/libslirp-version.h.new" "$out/slirp/libslirp-version.h"
+rm -f "$out/slirp/libslirp-version.h.new"
+COMMON="$COMMON -I $out/slirp"
+SLIRP_GLIB="$core/native/net/slirp"
+export out vk sdk COMMON REBUILD SLIRP_GLIB
 rm -f "$out"/err/*.txt
 list_sources | sort -u > "$out/sources.txt"
 xargs -P "$(nproc)" -I{} bash -c 'one "$@"' _ {} < "$out/sources.txt" > "$out/result.txt"

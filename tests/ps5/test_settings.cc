@@ -126,3 +126,23 @@ TEST(settings_ignores_junk_lines)
     const XogConfig c = Read("no equals sign\nunknown_key=5\n\nscale_chosen=1\nscale=3\n");
     CHECK_EQ(c.scale, 3);
 }
+
+TEST(settings_network_round_trips)
+{
+    for (int v = 0; v < CONFIG_NET__COUNT; v++) {
+        XogConfig c;
+        c.net = v;
+        c.net_dns = v == CONFIG_NET_INSIGNIA ? "192.168.1.50,46.101.64.175" : "";
+        const XogConfig r = Read(Write(c));
+        CHECK_EQ(r.net, v);
+        CHECK(r.net_dns == c.net_dns);
+    }
+}
+
+TEST(settings_network_defaults_off_and_bad_values_are_off)
+{
+    CHECK_EQ(Read("scale_chosen=1\n").net, (int)CONFIG_NET_OFF);
+    for (const char *v : {"-1", "3", "99", "nat"}) {
+        CHECK_EQ(Read(std::string("scale_chosen=1\nnet=") + v + "\n").net, (int)CONFIG_NET_OFF);
+    }
+}

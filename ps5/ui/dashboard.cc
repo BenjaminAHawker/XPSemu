@@ -2472,6 +2472,7 @@ void DashboardScene::LaunchNow(const Game &game, bool quiet)
     }
     lines += "sides="+ std::to_string(g_cfg.sides ? 1 + g_cfg.sides_style : 0) + "\n";
     lines += std::string("avpack=") + kAvpackOption[std::clamp(g_cfg.avpack, 0, 5)] + "\n";
+    lines += XogNetStartLines(g_cfg);     // Settings > Network: Xbox Live (Insignia), System link
     {
         std::string why;
         const uint32_t lang = GameLanguageFor(&game, &why);
@@ -3319,17 +3320,19 @@ enum SettingRow {
     SR_FPS_PATCHES,
     SR_LANGUAGE,
     SR_VIBRATION,
+    SR_NETWORK,     // Settings > Network: Off, Xbox Live (Insignia), System link
     SR__COUNT
 };
 static const int kSettingOptions[SR__COUNT] = {
     GO_SCALE,  GO_ASPECT, GO_FIT, GO_FILTER, GO_SSAO, GO_AA, GO_AF, GO_TEXSHARP, GO_CRT, -1,   // patch 367/375: ambient occlusion
     GO_VOLUME, -1,        -1,     GO_OVERLAY, GO_FPS_CAP, -1, -1, -1, -1, -1, -1,
+    -1,     // SR_NETWORK
 };
 
 // Settings comes in categories, each a page of its rows; Advanced is its
 // own page (DrawAdvanced).
 enum { CAT_VIDEO, CAT_SOUND, CAT_INTERFACE, CAT_CONTROLLER, CAT_PATCHES,
-       CAT_ADVANCED, CAT__COUNT };
+       CAT_NETWORK, CAT_ADVANCED, CAT__COUNT };
 static const struct {
     const char *name, *help;
     int rows[10], count;
@@ -3344,6 +3347,8 @@ static const struct {
     { "Patches", "Widescreen and 60 FPS patches go on by themselves for the games that have them. "
                  "Turn either off here.",
       { SR_WIDE_PATCHES, SR_FPS_PATCHES }, 2 },
+    { "Network", "The Xbox's network cable: Xbox Live through Insignia, or system link with consoles on your network.",
+      { SR_NETWORK }, 1 },
     { "Advanced", "The Xbox's video output and PAL 60, and notifications.",
       {}, 0 },
 };
@@ -3359,6 +3364,8 @@ static const struct {
     { 2, "Japanese" }, { 7, "Korean" },    { 8, "Chinese" },
 };
 
+static const char *const kNetNames[CONFIG_NET__COUNT] = { "Off", "Xbox Live (Insignia)", "System link" };
+
 static int LanguageIndex()
 {
     const uint32_t id = (uint32_t)g_cfg.language;
@@ -3372,6 +3379,13 @@ static int LanguageIndex()
 
 void DashboardScene::ChangeSetting(int step)
 {
+    if (m_setting == SR_NETWORK) {
+        const int n = CONFIG_NET__COUNT;
+        g_cfg.net = (std::clamp(g_cfg.net, 0, n - 1) + (step < 0 ? n - 1 : 1)) % n;
+        xemu_settings_save();
+        UiSoundPlay(UI_SOUND_CHANGE);
+        return;
+    }
     if (m_setting == SR_LANGUAGE) {
         int n = (int)std::size(kLanguages);
         int i = (LanguageIndex() + (step < 0 ? n - 1 : 1)) % n;
@@ -7458,7 +7472,7 @@ void DashboardScene::DrawGameArt(const Game &game, ImVec2 p0, ImVec2 p1,
 static void DrawCategoryIcon(ImDrawList *dl, ImVec2 c, float r, int cat,
                              float a, bool selected)
 {
-    static const int icons[CAT__COUNT] = { ICON_VIDEO, ICON_SOUND, ICON_INTERFACE, ICON_GAMES, ICON_PATCHES, ICON_ADVANCED };
+    static const int icons[CAT__COUNT] = { ICON_VIDEO, ICON_SOUND, ICON_INTERFACE, ICON_GAMES, ICON_PATCHES, ICON_BROWSER, ICON_ADVANCED };
     Icon(dl, icons[cat], c, r * 2.5f, selected ? Ink(a) : Label(a));
 }
 
@@ -8081,6 +8095,7 @@ void DashboardScene::DrawSettings(float s, float a)
     values[SR_FPS_PATCHES] = on_off(g_cfg.autopatch_60fps);
     values[SR_LANGUAGE] = kLanguages[LanguageIndex()].name;
     values[SR_VIBRATION] = on_off(g_cfg.vibration);
+    values[SR_NETWORK] = kNetNames[std::clamp(g_cfg.net, 0, CONFIG_NET__COUNT - 1)];
     bool scale_locked = false; // Applies at the next start instead
     const struct {
         const char *name, *help;
@@ -8120,6 +8135,10 @@ void DashboardScene::DrawSettings(float s, float a)
           "Auto: your PS5's language when the game has it, else English. Or one language for every game "
           "(an Xbox setting). From the next game started." },
         { "Vibration", "The controller rumbles when the game shakes it. For every game; also in the quick menu." },
+        { "Connection",
+          "Xbox Live (Insignia): online play through Insignia, the revival of Xbox Live. Register once with Insignia's "
+          "Setup Assistant, then sign in from the Xbox dashboard. System link: LAN play with consoles on your network. "
+          "From the next start." },
     };
 
     float x = 280 * s + slide, w = 1400 * s;

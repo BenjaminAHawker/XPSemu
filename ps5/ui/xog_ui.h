@@ -32,6 +32,9 @@ enum { CONFIG_DISPLAY_UI_FIT_SCALE, CONFIG_DISPLAY_UI_FIT_STRETCH };
 // the dashboard has no fit. Auto sends no aspect= line, so its start is as before.
 enum { CONFIG_DASH_ASPECT_AUTO, CONFIG_DASH_ASPECT_4X3, CONFIG_DASH_ASPECT_16X9, CONFIG_DASH_ASPECT_STRETCH,
        CONFIG_DASH_ASPECT__COUNT };
+// Settings > Network: what the Xbox's network cable reaches (the core's net= modes, core/native/net/net.h).
+// Xbox Live is the NAT backend (libslirp) with Insignia's DNS; System link is LAN play among consoles on the network.
+enum { CONFIG_NET_OFF, CONFIG_NET_INSIGNIA, CONFIG_NET_LAN, CONFIG_NET__COUNT };
 enum { CONFIG_UPSCALE_SMOOTH, CONFIG_UPSCALE_SHARP, CONFIG_UPSCALE_CAS };   // CAS: patch 247
 enum { CONFIG_FPS_OFF, CONFIG_FPS_ON, CONFIG_FPS_FULL };
 enum { CONFIG_SYS_AVPACK_HDTV, CONFIG_SYS_AVPACK_COMPOSITE, CONFIG_SYS_AVPACK_SVIDEO, CONFIG_SYS_AVPACK_SCART,
@@ -64,6 +67,8 @@ struct XogConfig {
     bool sides = false;
     int sides_style = 0;
     int dashboard_aspect = CONFIG_DASH_ASPECT_AUTO;   // the Xbox dashboard's aspect ratio
+    int net = CONFIG_NET_OFF;   // Settings > Network
+    std::string net_dns;        // Xbox Live: DNS servers instead of Insignia's ("A.B.C.D[,A.B.C.D]"), settings.txt only
 };
 extern XogConfig g_cfg;
 // settings.cc: settings.txt's text (missing keys keep their values; old files get the newer defaults once)
@@ -71,6 +76,8 @@ void XogSettingsWrite(std::ostream &f, const XogConfig &c);
 void XogSettingsRead(std::istream &f, XogConfig &c);
 // dashboard-start.cc: the Xbox dashboard's start lines from Settings and its language
 std::string XogDashboardStartLines(const XogConfig &c, int language);
+// dashboard-start.cc: the network's start lines (net=, dns=), for games and the Xbox dashboard; "" when off
+std::string XogNetStartLines(const XogConfig &c);
 void xemu_settings_save(void);
 void xemu_settings_load(void);
 const char *xemu_settings_get_base_path(void);

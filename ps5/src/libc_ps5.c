@@ -19,7 +19,7 @@
 #include <sys/stat.h>
 #include <sys/time.h>
 
-#include "native/net/net.h"
+#include <stdbool.h>
 
 void *rx_memmem(const void *hay, size_t hn, const void *needle, size_t nn)
 {
@@ -389,10 +389,3 @@ int rx_mkstemp(char *tmpl)
     }
     return -1;
 }
-
-/* Network play has its own later step: the NAT backend says no. */
-static bool nat_init(void) { return false; }
-static void nat_input(const uint8_t *frame, size_t len) { (void)frame; (void)len; }
-static int nat_fill(struct pollfd *fds, int max, int *timeout_ms) { (void)fds; (void)max; (void)timeout_ms; return 0; }
-static void nat_poll(struct pollfd *fds, int n) { (void)fds; (void)n; }
-const NcNetBackend nc_net_nat = {"nat (not on the PS5 yet)", nat_init, nat_input, nat_fill, nat_poll};

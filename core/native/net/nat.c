@@ -23,6 +23,9 @@
 
 #include <arpa/inet.h>
 #include <poll.h>
+#if defined(__PROSPERO__)
+#include <sys/socket.h>                 /* AF_INET: the PS5's <arpa/inet.h> doesn't bring it (as net.c) */
+#endif
 #include <string.h>
 #include <time.h>
 

@@ -15,7 +15,7 @@ void XogSettingsWrite(std::ostream &f, const XogConfig &c)
       << "\npal60=" << c.pal60 << "\nnotifications=" << c.notifications << "\nwidescreen_patches=" << c.autopatch_widescreen
       << "\nfps_patches=" << c.autopatch_60fps << "\nsounds=" << c.sounds << "\nmusic=" << c.music << "\ncovers=" << c.covers
       << "\nscale_chosen=1\nlanguage_auto_offered=1\naa_default_offered=1\nboot_logo=" << c.boot_logo << "\nsides=" << c.sides << "\nsides_style=" << c.sides_style << "\nvibration=" << c.vibration << "\ntriggers=" << c.triggers << "\nfastforward=" << c.fastforward
-      << "\ndashboard_aspect=" << c.dashboard_aspect << "\n";
+      << "\ndashboard_aspect=" << c.dashboard_aspect << "\nnet=" << c.net << "\nnet_dns=" << c.net_dns << "\n";
 }
 
 void XogSettingsRead(std::istream &f, XogConfig &c)
@@ -64,6 +64,10 @@ void XogSettingsRead(std::istream &f, XogConfig &c)
         else if (k == "fastforward") c.fastforward = v;     // patch 253
         else if (k == "dashboard_aspect")   // not clamped: an unknown value is Auto, not Stretch
             c.dashboard_aspect = v >= 0 && v < CONFIG_DASH_ASPECT__COUNT ? v : CONFIG_DASH_ASPECT_AUTO;
+        else if (k == "net")    // an unknown value is Off
+            c.net = v >= 0 && v < CONFIG_NET__COUNT ? v : CONFIG_NET_OFF;
+        else if (k == "net_dns")
+            c.net_dns = line.substr(eq + 1);
     }
     if (!scale_chosen) {
         c.scale = 4;
