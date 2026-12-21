@@ -25,10 +25,13 @@ $(OUT)/ps5-tests: $(OBJS)
 	$(CXX) $(OBJS) -o $@
 
 $(OUT)/%.cc.o: %.cc ps5_test.h $(ROOT)/ps5/ui/xog_ui.h | $(OUT)
-	$(CXX) $(CXXFLAGS) $(INCLUDES) -c $< -o $@
+	$(CXX) $(CXXFLAGS) $(INCLUDES) -MMD -MP -c $< -o $@
 
 $(OUT)/%.c.o: %.c | $(OUT)
-	$(CC) $(CFLAGS) $(INCLUDES) -c $< -o $@
+	$(CC) $(CFLAGS) $(INCLUDES) -MMD -MP -c $< -o $@
+
+# compiler-written header dependencies (-MMD -MP): a header change rebuilds what includes it
+-include $(OBJS:.o=.d)
 
 $(OUT):
 	mkdir -p $@
