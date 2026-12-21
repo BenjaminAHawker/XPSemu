@@ -6,6 +6,7 @@
 
 #include <arpa/inet.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <poll.h>
 #include <pthread.h>
 #include <stdlib.h>
@@ -41,7 +42,8 @@ static struct {
     pthread_mutex_t lock;               /* both rings */
     pthread_cond_t rx_cond;
     Ring tx, rx;
-    int wake_fd;                        /* eventfd: frames to send */
+    int wake_fd;                        /* eventfd: frames to send (polled and read) */
+    int wake_wr;                        /* written to: wake_fd, or a pipe's other end (the PS5) */
     uint8_t mac[6];                     /* the NIC's station address, 0: none yet */
     uint64_t sent, received;
     char pcap_path[128];                /* pcap=: "" none */
@@ -50,6 +52,7 @@ static struct {
 } g_net = {
     .lock = PTHREAD_MUTEX_INITIALIZER,
     .wake_fd = -1,
+    .wake_wr = -1,
     .cfg = { .lan_port = 3075, .kai_port = 34523 },
 };
 
@@ -220,7 +223,7 @@ void nc_net_send(const uint8_t *frame, size_t len)
     pthread_mutex_unlock(&g_net.lock);
     if (ok) {
         const uint64_t one = 1;
-        (void)!write(g_net.wake_fd, &one, sizeof(one));
+        (void)!write(g_net.wake_wr, &one, sizeof(one));
     }
 }
 
@@ -326,8 +329,8 @@ static void *net_thread(void *arg)
             continue;
         }
         if (fds[0].revents & POLLIN) {
-            uint64_t v;
-            (void)!read(g_net.wake_fd, &v, sizeof(v));
+            uint64_t v[16];             /* a pipe holds a word per wake: take several */
+            (void)!read(g_net.wake_fd, v, sizeof(v));
         }
         for (;;) {                      /* the guest's frames, one at a time */
             pthread_mutex_lock(&g_net.lock);
@@ -383,7 +386,19 @@ void nc_net_start(void)
         nc_log("hakuX-native-net", "network off: the NIC has no link");
         return;
     }
+#if defined(__PROSPERO__)
+    /* The PS5 has no eventfd: a pipe, its read end polled */
+    int p[2];
+    if (pipe(p) == 0) {
+        fcntl(p[0], F_SETFL, fcntl(p[0], F_GETFL) | O_NONBLOCK);
+        fcntl(p[1], F_SETFL, fcntl(p[1], F_GETFL) | O_NONBLOCK);
+        g_net.wake_fd = p[0];
+        g_net.wake_wr = p[1];
+    }
+#else
     g_net.wake_fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
+    g_net.wake_wr = g_net.wake_fd;
+#endif
     if (g_net.wake_fd < 0 || !ring_init(&g_net.tx, TX_SLOTS) || !ring_init(&g_net.rx, RX_SLOTS) || !be->init()) {
         nc_log("hakuX-native-net", "%s: couldn't start: the NIC has no link", be->name);
         return;

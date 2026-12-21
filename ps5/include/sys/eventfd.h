@@ -1,5 +1,5 @@
-/* XOG: no eventfd on the PS5. net.c treats the failure as "no network", so a
- * game runs offline until network play gets its own step. */
+/* XOG: no eventfd on the PS5. net.c wakes its thread through a pipe there
+ * instead (__PROSPERO__); this failing stub stays for anything else. */
 #ifndef REXEMU_SYS_EVENTFD_H
 #define REXEMU_SYS_EVENTFD_H
 
