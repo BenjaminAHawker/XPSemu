@@ -352,34 +352,53 @@ static void eeprom_upgrade(void)
     nc_log("hakuX-native", "ex: the console has an identity of its own for the network (its HD key kept)");
 }
 
-/* Xbox Live through Insignia (net=nat): an HD key of the console's own, at
- * random as xemu's EEPROMs have, in place of the one every console here had
- * (k_legacy_hd_key). Insignia identifies a console by it with its serial
- * number and online key, and refused sign-in (KRB-ERROR 12) with the shared
- * one. The image before is kept beside it (eeprom-shared-hdkey.bin, never
- * overwritten): put back, the saves locked to the console with the old key
- * load again. The console then registers again with Insignia's Setup
- * Assistant. */
+/* Xbox Live through Insignia (net=nat): an identity of the console's own
+ * with an HD key of its own too, at random as xemu's EEPROMs have, in place
+ * of the HD key every console here had (k_legacy_hd_key). Insignia
+ * identifies a console by its serial number, HD key and online key, and
+ * refused sign-in (KRB-ERROR 12) with the shared key; a serial already
+ * registered with the old key can't register with a new one ("The serial
+ * number has already been taken"), so the serial, MAC and online key are
+ * new as well. The image before is kept beside it (eeprom-shared-hdkey.bin,
+ * written once): put back, the old identity and the saves locked to the
+ * console with its key come back. The console then registers with Insignia's
+ * Setup Assistant as a new one. A console given only a new HD key before
+ * (its serial still the kept image's) gets the new serial now. */
 static void eeprom_own_hd_key(void)
 {
-    if (nc_net_mode() != NC_NET_NAT || g_sec_plain || memcmp(g_sec + 0x1C, k_legacy_hd_key, 16)) {
+    if (nc_net_mode() != NC_NET_NAT || g_sec_plain) {
         return;
     }
     char bak[340];
     snprintf(bak, sizeof(bak), "%s/eeprom-shared-hdkey.bin", nc_io_hdd_root());
-    if (access(bak, F_OK) != 0) {
+    uint8_t kept[EEPROM_SIZE];
+    FILE *in = fopen(bak, "rb");
+    const bool have_kept = in && fread(kept, 1, sizeof(kept), in) == sizeof(kept);
+    if (in) {
+        fclose(in);
+    }
+    const bool shared_key = !memcmp(g_sec + 0x1C, k_legacy_hd_key, 16);
+    const bool old_serial = have_kept && !memcmp(kept + 0x34, g_eeprom + 0x34, 12);
+    if (!shared_key && !old_serial) {
+        return;
+    }
+    if (!have_kept) {
         FILE *out = fopen(bak, "wb");
         const bool ok = out && fwrite(g_eeprom, 1, sizeof(g_eeprom), out) == sizeof(g_eeprom);
         if (!out || fclose(out) != 0 || !ok) {
-            nc_log("hakuX-native", "ex: couldn't keep the EEPROM in %s: its HD key stays", bak);
+            nc_log("hakuX-native", "ex: couldn't keep the EEPROM in %s: its identity stays", bak);
             return;
         }
     }
-    arc4random_buf(g_sec + 0x1C, 16);
-    eeprom_seal();
+    uint8_t hd_key[16];
+    arc4random_buf(hd_key, sizeof(hd_key));
+    eeprom_identity(hd_key);
     eeprom_store();
-    nc_log("hakuX-native", "ex: the console has an HD key of its own for Xbox Live (the shared one's image kept in %s)",
-           bak);
+    char serial[13];
+    memcpy(serial, g_eeprom + 0x34, 12);
+    serial[12] = 0;
+    nc_log("hakuX-native", "ex: the console has an identity of its own for Xbox Live: serial %s, its own HD key "
+           "(the one before kept in %s)", serial, bak);
 }
 
 /* The app asked for a new identity (<hdd>/eeprom.renew): another console on
