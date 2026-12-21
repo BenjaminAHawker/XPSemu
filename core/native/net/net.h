@@ -45,6 +45,8 @@ typedef enum NcNetMode { NC_NET_OFF, NC_NET_NAT, NC_NET_LAN, NC_NET_KAI } NcNetM
  *   kai=HOST[:PORT]         kai: the XLink Kai engine (port 34523)
  *   pcap=PATH               debug: every frame sent and received, to a
  *                           capture file (Wireshark's)
+ *   nettrace=1              debug: log what the console talks to (its
+ *                           flows, DNS names and answers, Kerberos replies)
  * True if arg is one of them. */
 bool nc_net_option(const char *arg);
 NcNetMode nc_net_mode(void);
@@ -81,6 +83,14 @@ bool nc_net_take_twin(char *addr, size_t len);
  * its address. name: "macs.xboxlive.com" (case and a final dot ignored). */
 void nc_nat_set_name(const char *name, uint32_t ip /* network order */);
 unsigned nc_nat_names(void);
+/* name (lower case, no final dot) in the table: its address in *ip. */
+bool nc_nat_lookup(const char *name, uint32_t *ip);
+/* f, a guest Ethernet frame: when it is a DNS question (IPv4, UDP to port
+ * 53, one question) for a name in the table, the answer frame back to the
+ * console in r (an A record for an A question, no records for another type)
+ * and its length; *answered the address given (0: no A asked). 0 when the
+ * frame isn't such a question or the answer won't fit in cap. */
+size_t nc_nat_dns_answer(const uint8_t *f, size_t len, uint8_t *r, size_t cap, uint32_t *answered);
 
 /* ---- backends (native/net/nat.c, lan.c) ---- */
 
