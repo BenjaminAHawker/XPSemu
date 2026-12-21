@@ -259,8 +259,11 @@ bool nc_net_take_twin(char *addr, size_t len)
     return a.s_addr && inet_ntop(AF_INET, &a, addr, (socklen_t)len);
 }
 
+static void trace_frame(const uint8_t *f, size_t len, bool to_guest);   /* the flow trace, below */
+
 void nc_net_deliver(const uint8_t *frame, size_t len)
 {
+    trace_frame(frame, len, true);
     pthread_mutex_lock(&g_net.lock);
     pcap_frame(frame, len);
     if (ring_put(&g_net.rx, frame, len)) {
@@ -311,6 +314,124 @@ void nc_net_wait_rx(uint64_t timeout_ns)
     pthread_mutex_unlock(&g_net.lock);
 }
 
+/* ------------------------------------------------------ the flow trace */
+
+/* What the console talks to, for the log: its first frame to each address,
+ * port and protocol, the first answer from each, the names it asks DNS for
+ * and the answers' codes, and ICMP errors it's sent. Capped, so a long
+ * session logs a page, not a flood. Both directions on the network thread. */
+#define TRACE_FLOWS 64
+
+typedef struct Flow {
+    uint8_t proto;
+    uint32_t ip;                        /* network order */
+    uint16_t port;                      /* host order */
+} Flow;
+
+static struct {
+    Flow out[TRACE_FLOWS], in[TRACE_FLOWS];
+    unsigned nout, nin, dns, icmp;
+} g_trace;
+
+static bool trace_seen(Flow *set, unsigned *n, uint8_t proto, uint32_t ip, uint16_t port)
+{
+    for (unsigned i = 0; i < *n; i++) {
+        if (set[i].proto == proto && set[i].ip == ip && set[i].port == port) {
+            return true;
+        }
+    }
+    if (*n < TRACE_FLOWS) {
+        set[(*n)++] = (Flow){ proto, ip, port };
+        return false;
+    }
+    return true;                        /* full: no more lines */
+}
+
+static void trace_dns(const uint8_t *d, size_t len, bool answer)
+{
+    if (len < 13 || g_trace.dns >= 64) {
+        return;
+    }
+    char name[128];
+    size_t at = 12, o = 0;
+    while (at < len && d[at] && d[at] < 64 && o + d[at] + 2 < sizeof(name)) {
+        const unsigned l = d[at++];
+        if (at + l > len) {
+            break;
+        }
+        if (o) {
+            name[o++] = '.';
+        }
+        memcpy(name + o, d + at, l);
+        o += l;
+        at += l;
+    }
+    name[o] = 0;
+    g_trace.dns++;
+    if (answer) {
+        nc_log("hakuX-native-net", "trace: DNS answer for %s: rcode %u, %u answers", name, d[3] & 15u,
+               (unsigned)(d[6] << 8 | d[7]));
+    } else {
+        nc_log("hakuX-native-net", "trace: DNS question: %s", name);
+    }
+}
+
+static void trace_frame(const uint8_t *f, size_t len, bool to_guest)
+{
+    if (len < 14 + 20 || f[12] != 0x08 || f[13] != 0x00) {
+        return;                         /* IPv4 only */
+    }
+    const uint8_t *ip = f + 14;
+    const size_t ihl = (size_t)(ip[0] & 15) * 4;
+    if (ihl < 20 || len < 14 + ihl) {
+        return;
+    }
+    const uint8_t proto = ip[9];
+    uint32_t src, dst;
+    memcpy(&src, ip + 12, 4);
+    memcpy(&dst, ip + 16, 4);
+    const uint8_t *l4 = ip + ihl;
+    const size_t l4len = len - 14 - ihl;
+    char a[INET_ADDRSTRLEN];
+    if (proto == 1) {                   /* ICMP */
+        if (to_guest && l4len >= 1 && l4[0] != 0 && g_trace.icmp < 32) {
+            g_trace.icmp++;
+            inet_ntop(AF_INET, &src, a, sizeof(a));
+            nc_log("hakuX-native-net", "trace: ICMP type %u code %u to the console from %s", l4[0],
+                   l4len >= 2 ? l4[1] : 0, a);
+        }
+        return;
+    }
+    if ((proto != 6 && proto != 17) || l4len < 8) {
+        return;
+    }
+    const uint16_t sport = (uint16_t)(l4[0] << 8 | l4[1]), dport = (uint16_t)(l4[2] << 8 | l4[3]);
+    const char *p = proto == 6 ? "TCP" : "UDP";
+    if (!to_guest) {
+        if (proto == 17 && dport == 67) {
+            return;                     /* DHCP: libslirp's own */
+        }
+        if (proto == 17 && dport == 53) {
+            trace_dns(l4 + 8, l4len - 8, false);
+        }
+        if (!trace_seen(g_trace.out, &g_trace.nout, proto, dst, dport)) {
+            inet_ntop(AF_INET, &dst, a, sizeof(a));
+            nc_log("hakuX-native-net", "trace: console -> %s %s:%u (from port %u)", p, a, dport, sport);
+        }
+    } else {
+        if (proto == 17 && sport == 67) {
+            return;
+        }
+        if (proto == 17 && sport == 53) {
+            trace_dns(l4 + 8, l4len - 8, true);
+        }
+        if (!trace_seen(g_trace.in, &g_trace.nin, proto, src, sport)) {
+            inet_ntop(AF_INET, &src, a, sizeof(a));
+            nc_log("hakuX-native-net", "trace: console <- %s %s:%u (to port %u)", p, a, sport, dport);
+        }
+    }
+}
+
 /* ---------------------------------------------------------- the thread */
 
 static void *net_thread(void *arg)
@@ -346,6 +467,7 @@ static void *net_thread(void *arg)
                 break;
             }
             g_net.sent++;
+            trace_frame(f.data, f.len, false);
             be->input(f.data, f.len);
         }
         be->poll(fds + 1, n);
