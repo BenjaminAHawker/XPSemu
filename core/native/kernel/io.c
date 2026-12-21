@@ -2435,6 +2435,97 @@ static uint64_t file_size(const NcFile *nf)
  * Past RAW_KEEP bytes they read as zeros and writes drop. */
 #define RAW_KEEP 0x80000u
 
+static void raw_file(const char *p, int part, uint64_t off, uint8_t *buf, uint32_t n, bool write)
+{
+    const int fd = open(p, write ? O_RDWR | O_CREAT | O_CLOEXEC : O_RDONLY | O_CLOEXEC, 0666);
+    if (fd < 0) {
+        return;
+    }
+    if (write ? pwrite(fd, buf, n, (off_t)off) != (ssize_t)n : pread(fd, buf, n, (off_t)off) < 0) {
+        nc_log("hakuX-native-io", "raw partition%d %s +%llx: %s", part, write ? "write" : "read",
+               (unsigned long long)off, strerror(errno));
+    }
+    close(fd);
+}
+
+/* The config area is one per console: the Xbox Live accounts, the network
+ * settings and the refurb info live there, and every title must see the ones
+ * the dashboard wrote. Only XAPI's cache drive records (sector 4) belong to the
+ * per-game cache drives, so they stay in the per-game raw-partition0.bin; the
+ * rest of the area is kept once, in <hdd>/config-area.bin. */
+#define CACHE_DB_OFF 0x800u
+#define CACHE_DB_END 0xA00u
+
+static bool config_has_data(const uint8_t *b, size_t n)
+{
+    for (size_t i = 0; i < n; i++) {
+        if (b[i] && (i < CACHE_DB_OFF || i >= CACHE_DB_END)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* First run with the shared file: start it from the per-game copy that was
+ * written last and holds more than cache records (the dashboard's, where the
+ * accounts were made), so accounts made before this change carry over. */
+static void config_seed(const char *shared)
+{
+    static bool done;
+    struct stat st;
+    if (done || stat(shared, &st) == 0) {
+        done = true;
+        return;
+    }
+    done = true;
+    char dir[300], best[600] = "", p[600];
+    time_t best_t = 0;
+    snprintf(dir, sizeof(dir), "%s/cache", g_hdd_root);
+    DIR *d = opendir(dir);
+    uint8_t *buf = malloc(RAW_KEEP);
+    if (!d || !buf) {
+        if (d) {
+            closedir(d);
+        }
+        free(buf);
+        return;
+    }
+    for (struct dirent *e; (e = readdir(d));) {
+        if (e->d_name[0] == '.') {
+            continue;
+        }
+        snprintf(p, sizeof(p), "%s/%s/raw-partition0.bin", dir, e->d_name);
+        if (stat(p, &st) != 0 || st.st_mtime < best_t) {
+            continue;
+        }
+        const int fd = open(p, O_RDONLY | O_CLOEXEC);
+        const ssize_t n = fd >= 0 ? pread(fd, buf, RAW_KEEP, 0) : -1;
+        if (fd >= 0) {
+            close(fd);
+        }
+        if (n > 0 && config_has_data(buf, (size_t)n)) {
+            best_t = st.st_mtime;
+            snprintf(best, sizeof(best), "%s", p);
+        }
+    }
+    closedir(d);
+    if (best[0]) {
+        const int fd = open(best, O_RDONLY | O_CLOEXEC);
+        const ssize_t n = fd >= 0 ? pread(fd, buf, RAW_KEEP, 0) : -1;
+        if (fd >= 0) {
+            close(fd);
+        }
+        if (n > 0) {
+            if ((size_t)n > CACHE_DB_OFF) {
+                memset(buf + CACHE_DB_OFF, 0, ((size_t)n < CACHE_DB_END ? (size_t)n : CACHE_DB_END) - CACHE_DB_OFF);
+            }
+            raw_file(shared, 0, 0, buf, (uint32_t)n, true);
+            nc_log("hakuX-native-io", "config area: shared copy started from %s", best);
+        }
+    }
+    free(buf);
+}
+
 static void raw_io(int part, uint64_t off, uint8_t *buf, uint32_t len, bool write)
 {
     const uint32_t n = off < RAW_KEEP ? (uint32_t)(RAW_KEEP - off < len ? RAW_KEEP - off : len) : 0;
@@ -2446,15 +2537,20 @@ static void raw_io(int part, uint64_t off, uint8_t *buf, uint32_t len, bool writ
     }
     char p[320];
     snprintf(p, sizeof(p), "%s/raw-partition%d.bin", nc_io_part_root(part), part);
-    const int fd = open(p, write ? O_RDWR | O_CREAT | O_CLOEXEC : O_RDONLY | O_CLOEXEC, 0666);
-    if (fd < 0) {
+    if (part != 0 || !g_cache_root[0]) {
+        raw_file(p, part, off, buf, n, write);
         return;
     }
-    if (write ? pwrite(fd, buf, n, (off_t)off) != (ssize_t)n : pread(fd, buf, n, (off_t)off) < 0) {
-        nc_log("hakuX-native-io", "raw partition%d %s +%llx: %s", part, write ? "write" : "read",
-               (unsigned long long)off, strerror(errno));
+    char shared[320];
+    snprintf(shared, sizeof(shared), "%s/config-area.bin", g_hdd_root);
+    config_seed(shared);
+    for (uint64_t o = off, end = off + n; o < end;) {
+        const bool db = o >= CACHE_DB_OFF && o < CACHE_DB_END;
+        const uint64_t stop = db ? CACHE_DB_END : o < CACHE_DB_OFF ? CACHE_DB_OFF : end;
+        const uint32_t m = (uint32_t)((stop < end ? stop : end) - o);
+        raw_file(db ? p : shared, part, o, buf + (o - off), m, write);
+        o += m;
     }
-    close(fd);
 }
 
 /* ExReadWriteRefurbInfo(RefurbInfo, ValueLength, DoWrite): XBOX_REFURB_INFO
