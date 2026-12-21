@@ -26,8 +26,13 @@
 #if defined(__PROSPERO__)
 #include <sys/socket.h>                 /* AF_INET: the PS5's <arpa/inet.h> doesn't bring it (as net.c) */
 #endif
+#include <errno.h>
+#include <netinet/in.h>
+#include <pthread.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 
 #define INSIGNIA_DNS "46.101.64.175"
 #define TIMERS 4
@@ -123,6 +128,67 @@ static const SlirpCb g_cb = {
 
 /* ------------------------------------------------------------ backend */
 
+#if defined(__PROSPERO__)
+/* PS5 test builds: what the host's own sockets can do, logged once at the
+ * start off the boot's path: a UDP socket made as libslirp makes it, and a
+ * DNS question for insignia.live straight to the DNS server (the console's
+ * first step), with whatever error each step gives. libslirp's own reports
+ * (SLIRP_DEBUG's "misc" and "error") are on too. */
+extern int slirp_debug;
+
+static void *selftest(void *arg)
+{
+    const struct in_addr dns = *(struct in_addr *)arg;
+    free(arg);
+    int fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    if (fd < 0) {
+        nc_log("hakuX-native-net", "nat test: socket(UDP | CLOEXEC): errno %d (%s)", errno, strerror(errno));
+        fd = socket(AF_INET, SOCK_DGRAM, 0);
+        if (fd < 0) {
+            nc_log("hakuX-native-net", "nat test: socket(UDP): errno %d (%s)", errno, strerror(errno));
+            return NULL;
+        }
+    }
+    static const uint8_t q[] = { 0x12, 0x34, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0,
+                                 8, 'i', 'n', 's', 'i', 'g', 'n', 'i', 'a', 4, 'l', 'i', 'v', 'e', 0, 0, 1, 0, 1 };
+    struct sockaddr_in to = { .sin_family = AF_INET, .sin_port = htons(53), .sin_addr = dns };
+    if (sendto(fd, q, sizeof(q), 0, (struct sockaddr *)&to, sizeof(to)) < 0) {
+        nc_log("hakuX-native-net", "nat test: sendto DNS: errno %d (%s)", errno, strerror(errno));
+        close(fd);
+        return NULL;
+    }
+    struct pollfd p = { .fd = fd, .events = POLLIN };
+    const int r = poll(&p, 1, 3000);
+    if (r <= 0) {
+        nc_log("hakuX-native-net", "nat test: no DNS answer in 3 s (poll %d, errno %d)", r, r < 0 ? errno : 0);
+    } else {
+        uint8_t a[512];
+        const ssize_t n = recv(fd, a, sizeof(a), 0);
+        nc_log("hakuX-native-net", "nat test: DNS answered (%zd bytes, %u answers): host UDP works", n,
+               n >= 8 ? (unsigned)(a[6] << 8 | a[7]) : 0u);
+    }
+    close(fd);
+    return NULL;
+}
+
+static void selftest_start(struct in_addr dns)
+{
+    if (!getenv("SLIRP_DEBUG")) {
+        slirp_debug |= 2 | 4;   /* DBG_MISC | DBG_ERROR (libslirp's debug.h) */
+    }
+    struct in_addr *arg = malloc(sizeof(*arg));
+    pthread_t t;
+    if (arg) {
+        *arg = dns;
+        if (pthread_create(&t, NULL, selftest, arg) == 0) {
+            pthread_detach(t);
+        } else {
+            free(arg);
+        }
+    }
+}
+#endif
+
 static bool nat_init(void)
 {
     const NcNetConfig *c = nc_net_config();
@@ -150,6 +216,9 @@ static bool nat_init(void)
     char b[INET_ADDRSTRLEN];
     inet_ntop(AF_INET, &dns, b, sizeof(b));
     nc_log("hakuX-native-net", "nat: libslirp %s, 10.0.2.0/24, DNS %s", slirp_version_string(), b);
+#if defined(__PROSPERO__)
+    selftest_start(dns);
+#endif
     return true;
 }
 
