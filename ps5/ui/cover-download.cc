@@ -757,6 +757,23 @@ bool CoverHttpPost(const std::string &url, const std::string &json,
     return ok;
 }
 
+std::string CoverResolve(const char *host)
+{
+#ifdef __PROSPERO__
+    // As NewHandle: the PS5's resolver, else asked of public DNS servers
+    std::string ip = Resolve(host);
+    for (const char *server : { "1.1.1.1", "8.8.8.8" }) {
+        if (ip.empty()) {
+            ip = DnsAsk(server, host);
+        }
+    }
+    return ip.substr(0, ip.find(','));
+#else
+    (void)host;
+    return "";
+#endif
+}
+
 bool CoverHttpGet(const std::string &url, std::string *body)
 {
     // The host: between "://" and the next "/".

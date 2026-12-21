@@ -24,6 +24,7 @@ int sceKernelQueryMemoryProtection(void *addr, void **start, void **end, uint32_
 #include "native/dev/usb.h"
 #include "native/hle/hle_native.h"
 #include "native/kernel/kernel.h"
+#include "native/net/net.h"
 #include "xog_cpu.h"
 #include "padmap_ps5.h"
 
@@ -1299,6 +1300,12 @@ int main(void)
         return 0;
     }
     nc_options_apply(&opt);
+    if (nc_net_mode() == NC_NET_NAT) {
+        /* Insignia's DNS zones for the NAT (ps5/ui/insignia-zones.cc): Xbox Live sign-in even where the
+         * network answers port 53 itself */
+        extern void xog_insignia_zones_start(void);
+        xog_insignia_zones_start();
+    }
     if (access(RX_DIR "/vblank2", F_OK) == 0) {
         extern void nc_dev_nv2a_vblank_multiply(unsigned n);
         nc_dev_nv2a_vblank_multiply(2);

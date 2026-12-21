@@ -74,6 +74,14 @@ void nc_net_wait_rx(uint64_t timeout_ns);
 void nc_net_twin(uint32_t ip);
 bool nc_net_take_twin(char *addr, size_t len);
 
+/* nat: names the NAT answers itself (A questions) instead of the DNS server:
+ * Insignia's zones (insignia.live/dns_zones.json, as its insigniaDNS serves
+ * them), for a network that answers port 53 itself and would send Xbox Live
+ * to Microsoft's old servers. Any thread, any time; a name again replaces
+ * its address. name: "macs.xboxlive.com" (case and a final dot ignored). */
+void nc_nat_set_name(const char *name, uint32_t ip /* network order */);
+unsigned nc_nat_names(void);
+
 /* ---- backends (native/net/nat.c, lan.c) ---- */
 
 struct pollfd;

@@ -57,6 +57,8 @@ std::string CoverDownloadUrl(uint32_t title_id, CoverPart part = COVER_FRONT);
 // A file from raw.githubusercontent.com (any kind; blocking: call it on a
 // thread of its own). false: not there, or no network.
 bool CoverHttpGet(const std::string &url, std::string *body);
+// A host's IPv4 address as text (the PS5's resolver, else public DNS); "" none.
+std::string CoverResolve(const char *host);
 
 // A JSON POST (e.g. to a local API); short timeouts. true: a 2xx reply.
 bool CoverHttpPost(const std::string &url, const std::string &json,
