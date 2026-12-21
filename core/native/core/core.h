@@ -36,6 +36,9 @@ void nc_core_set_relaunch(bool on);
 /* The next boot is the dashboard's (C:\xboxdash.xbe), with no disc: the app's
  * Dashboard, where Xbox Live accounts are made. */
 void nc_core_set_dashboard(bool on);
+/* This boot runs an Xbox Live title update (E:\TDATA\<title>\$u) in place
+ * of the disc's XBE, whose code is laid out differently. */
+bool nc_core_booted_update(void);
 
 /* Runs the guest until it stops; logs the frontier summary. */
 void nc_core_run(NcCore *c);

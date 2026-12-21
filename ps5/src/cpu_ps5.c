@@ -1219,6 +1219,14 @@ static void rx_title_patches(NcCpu *cpu)
     rx_ftol_patch();
     rx_dsnull_patch();
     rx_wmmt_steer_patch();
+    if (g_npokes && nc_core_booted_update()) {
+        /* The game patches were matched against the disc's default.xbe; a
+         * title update's code sits elsewhere, and the same bytes there would
+         * break it (Halo 2's update crashed in its USB code). */
+        nc_log("xog-title", "patches: %u left off: a title update runs, not the disc's XBE they were made for",
+               g_npokes);
+        return;
+    }
     for (unsigned p = 0; p < g_npokes; p++) {
         extern bool rx_mod_overlaps(uint32_t va, uint32_t len);
         if (rx_mod_overlaps(g_pokes[p].va, g_pokes[p].len)) {

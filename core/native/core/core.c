@@ -63,6 +63,14 @@ static bool xbe_title(const uint8_t *h, size_t len, uint32_t *tid, uint32_t *ver
     return true;
 }
 
+/* This boot runs a title update in place of the disc's XBE. */
+static bool g_booted_update;
+
+bool nc_core_booted_update(void)
+{
+    return g_booted_update;
+}
+
 /* An Xbox Live title update of a disc XBE (path "\default.xbe" or
  * "\Device\CdRom0\default.xbe"): as the Xbox kernel does, the file of that
  * name in E:\TDATA\<title ID>\$u boots instead when it is the same title's
@@ -250,7 +258,9 @@ bool nc_core_boot(NcCore *c, int disc_fd)
     /* a disc XBE with a title update installed: the update (a savestate's
      * memory is the XBE it ran, booted as it was) */
     static char update[NC_LAUNCH_PAGE];
+    g_booted_update = false;
     if (!g_loadstate[0] && disc_fd >= 0 && title_update(&c->disc, xbe_path, update, sizeof(update))) {
+        g_booted_update = true;
         snprintf(xbe_path, sizeof(xbe_path), "%s", update);
         snprintf(c->kernel.image_path, sizeof(c->kernel.image_path), "%s", update);
     }
