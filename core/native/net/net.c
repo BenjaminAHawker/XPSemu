@@ -330,7 +330,7 @@ typedef struct Flow {
 
 static struct {
     Flow out[TRACE_FLOWS], in[TRACE_FLOWS];
-    unsigned nout, nin, dns, icmp;
+    unsigned nout, nin, dns, icmp, krb;
 } g_trace;
 
 static bool trace_seen(Flow *set, unsigned *n, uint8_t proto, uint32_t ip, uint16_t port)
@@ -369,8 +369,34 @@ static void trace_dns(const uint8_t *d, size_t len, bool answer)
     name[o] = 0;
     g_trace.dns++;
     if (answer) {
-        nc_log("hakuX-native-net", "trace: DNS answer for %s: rcode %u, %u answers", name, d[3] & 15u,
-               (unsigned)(d[6] << 8 | d[7]));
+        /* the A records' addresses (CNAMEs counted): who the console will go to */
+        char addrs[160] = "";
+        size_t ao = 0;
+        unsigned cnames = 0;
+        size_t p = at + 1 + 4;          /* past the question's name and its type and class */
+        for (unsigned i = 0, n = (unsigned)(d[6] << 8 | d[7]); i < n && p < len; i++) {
+            while (p < len && d[p] && d[p] < 64) {
+                p += 1 + d[p];          /* a name's labels */
+            }
+            p += p < len && d[p] >= 0xC0 ? 2 : 1;     /* its pointer, or its end */
+            if (p + 10 > len) {
+                break;
+            }
+            const unsigned type = (unsigned)(d[p] << 8 | d[p + 1]), rdlen = (unsigned)(d[p + 8] << 8 | d[p + 9]);
+            p += 10;
+            if (p + rdlen > len) {
+                break;
+            }
+            if (type == 1 && rdlen == 4 && ao + 18 < sizeof(addrs)) {
+                ao += (size_t)snprintf(addrs + ao, sizeof(addrs) - ao, "%s%u.%u.%u.%u", ao ? " " : "", d[p],
+                                       d[p + 1], d[p + 2], d[p + 3]);
+            } else if (type == 5) {
+                cnames++;
+            }
+            p += rdlen;
+        }
+        nc_log("hakuX-native-net", "trace: DNS answer for %s: rcode %u, %u answers: %s%s", name, d[3] & 15u,
+               (unsigned)(d[6] << 8 | d[7]), addrs[0] ? addrs : "no address", cnames ? " (via a CNAME)" : "");
     } else {
         nc_log("hakuX-native-net", "trace: DNS question: %s", name);
     }
@@ -385,6 +411,9 @@ static void trace_frame(const uint8_t *f, size_t len, bool to_guest)
     const size_t ihl = (size_t)(ip[0] & 15) * 4;
     if (ihl < 20 || len < 14 + ihl) {
         return;
+    }
+    if ((ip[6] << 8 | ip[7]) & 0x1fff) {
+        return;                         /* a later fragment: no ports in it */
     }
     const uint8_t proto = ip[9];
     uint32_t src, dst;
@@ -414,6 +443,10 @@ static void trace_frame(const uint8_t *f, size_t len, bool to_guest)
         if (proto == 17 && dport == 53) {
             trace_dns(l4 + 8, l4len - 8, false);
         }
+        if (proto == 17 && dport == 88 && g_trace.krb < 16) {
+            g_trace.krb++;
+            nc_log("hakuX-native-net", "trace: Kerberos question: %zu bytes, kind %02x", l4len - 8, l4len > 8 ? l4[8] : 0);
+        }
         if (!trace_seen(g_trace.out, &g_trace.nout, proto, dst, dport)) {
             inet_ntop(AF_INET, &dst, a, sizeof(a));
             nc_log("hakuX-native-net", "trace: console -> %s %s:%u (from port %u)", p, a, dport, sport);
@@ -424,6 +457,29 @@ static void trace_frame(const uint8_t *f, size_t len, bool to_guest)
         }
         if (proto == 17 && sport == 53) {
             trace_dns(l4 + 8, l4len - 8, true);
+        }
+        if (proto == 17 && sport == 88 && g_trace.krb < 16 && l4len > 8) {
+            /* Kerberos' answer: an AS-REP (APPLICATION 11, 0x6b), a TGS-REP (0x6d) or a KRB-ERROR (0x7e,
+             * its error-code the INTEGER under [6]) */
+            g_trace.krb++;
+            const uint8_t *k = l4 + 8;
+            const size_t kl = l4len - 8;
+            int code = -1;
+            for (size_t i = 0; k[0] == 0x7e && i + 4 < kl; i++) {
+                if (k[i] == 0xa6 && k[i + 2] == 0x02 && k[i + 3] == 0x01) {
+                    code = k[i + 4];
+                    break;
+                }
+            }
+            const unsigned flags = (unsigned)((ip[6] << 8 | ip[7]));
+            if (code >= 0) {
+                nc_log("hakuX-native-net", "trace: Kerberos answer: %zu bytes, KRB-ERROR, error code %d", kl, code);
+            } else {
+                nc_log("hakuX-native-net", "trace: Kerberos answer: %zu bytes, kind %02x", kl, k[0]);
+            }
+            if (flags & 0x3fffu) {      /* more fragments, or a fragment's offset */
+                nc_log("hakuX-native-net", "trace: Kerberos answer is IP-fragmented (flags %04x)", flags);
+            }
         }
         if (!trace_seen(g_trace.in, &g_trace.nin, proto, src, sport)) {
             inet_ntop(AF_INET, &src, a, sizeof(a));
