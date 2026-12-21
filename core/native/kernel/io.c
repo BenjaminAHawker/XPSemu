@@ -2253,8 +2253,8 @@ static uint32_t do_open(NcKernel *k, uint32_t access, uint32_t attrs, uint32_t d
         nf->is_dir = dir;
         *info = 1; /* FILE_OPENED */
     } else if (dev == 0) {
-        /* Partition0 is the whole disk, opened raw for its config sectors:
-         * they read as zeros (no refurb or cache records) and writes drop. */
+        /* Partition0 is the whole disk, opened raw for its config sectors
+         * (raw_io: kept in files, the rest of the disk reads as zeros). */
         if (*rel) {
             return STATUS_OBJECT_NAME_NOT_FOUND;
         }

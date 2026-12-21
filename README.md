@@ -62,6 +62,14 @@ Around that sits the rest of an Xbox, from the [hakuX](https://github.com/rfanda
 
 </details>
 
+<details open>
+<summary><strong>&nbsp; Online</strong></summary>
+<br>
+
+- **Xbox Live through [Insignia](https://insignia.live/)**: sign in and play online. See **[Xbox Live with Insignia](Insignia.md)**
+
+</details>
+
 ---
 
 ## Sega Chihiro
