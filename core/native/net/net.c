@@ -47,6 +47,7 @@ static struct {
     uint8_t mac[6];                     /* the NIC's station address, 0: none yet */
     uint64_t sent, received;
     char pcap_path[128];                /* pcap=: "" none */
+    bool trace;                         /* nettrace=1: the flow trace in the log */
     FILE *pcap;                         /* under lock */
     uint32_t twin;                      /* a console with our MAC, not told yet; 0: none */
 } g_net = {
@@ -157,6 +158,8 @@ bool nc_net_option(const char *arg)
         parse_ip(buf, &g_net.cfg.kai_ip);       /* else a name, looked up as it connects */
     } else if (!strncmp(arg, "pcap=", 5)) {
         snprintf(g_net.pcap_path, sizeof(g_net.pcap_path), "%s", arg + 5);
+    } else if (!strncmp(arg, "nettrace=", 9)) {
+        g_net.trace = atoi(arg + 9) != 0;
     } else {
         return false;
     }
@@ -319,7 +322,8 @@ void nc_net_wait_rx(uint64_t timeout_ns)
 /* What the console talks to, for the log: its first frame to each address,
  * port and protocol, the first answer from each, the names it asks DNS for
  * and the answers' codes, and ICMP errors it's sent. Capped, so a long
- * session logs a page, not a flood. Both directions on the network thread. */
+ * session logs a page, not a flood. Both directions on the network thread.
+ * Off unless nettrace=1 (debug.txt: NC_NET=nettrace=1). */
 #define TRACE_FLOWS 64
 
 typedef struct Flow {
@@ -404,7 +408,7 @@ static void trace_dns(const uint8_t *d, size_t len, bool answer)
 
 static void trace_frame(const uint8_t *f, size_t len, bool to_guest)
 {
-    if (len < 14 + 20 || f[12] != 0x08 || f[13] != 0x00) {
+    if (!g_net.trace || len < 14 + 20 || f[12] != 0x08 || f[13] != 0x00) {
         return;                         /* IPv4 only */
     }
     const uint8_t *ip = f + 14;
