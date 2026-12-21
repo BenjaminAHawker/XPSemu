@@ -417,3 +417,53 @@ int rx_slirp_ioctl(int fd, unsigned long req, ...)
     *(int *)arg = (int)n;
     return 0;
 }
+
+/* libslirp's fcntl (-Dfcntl=rx_slirp_fcntl, as rx_slirp_ioctl). The PS5 refuses fcntl on sockets, and
+ * libslirp asserts on it when it makes a TCP connection's socket non-blocking (slirp_set_nonblock): the
+ * Xbox's first TCP connection (Insignia's Setup Assistant posting to insignia.live) aborted the app.
+ * Refused: F_GETFL reads as no flags, F_SETFL's O_NONBLOCK goes through FIONBIO or the console's own
+ * SO_NBIO socket option, and close-on-exec (nothing is ever exec'd here) is let go. */
+#include <fcntl.h>
+#ifndef SO_NBIO
+#define SO_NBIO 0x1200      /* the PS4/PS5 socket option sceNetSetsockopt sets non-blocking with */
+#endif
+
+int rx_slirp_fcntl(int fd, int cmd, ...)
+{
+    va_list ap;
+    va_start(ap, cmd);
+    const long arg = va_arg(ap, long);
+    va_end(ap);
+    const int r = fcntl(fd, cmd, arg);
+    if (r != -1) {
+        return r;
+    }
+    const int err = errno;
+    static int s_logged;
+    switch (cmd) {
+    case F_GETFL:
+    case F_GETFD:
+        if (s_logged++ < 4) {
+            nc_log("xog-net", "fcntl(%d, %d) refused (errno %d): taken as no flags", fd, cmd, err);
+        }
+        return 0;
+    case F_SETFD:
+        return 0;
+    case F_SETFL: {
+        int on = (arg & O_NONBLOCK) != 0;
+        if (ioctl(fd, FIONBIO, &on) == 0) {
+            return 0;
+        }
+        const int ioctl_err = errno;
+        if (setsockopt(fd, SOL_SOCKET, SO_NBIO, &on, sizeof(on)) == 0) {
+            return 0;
+        }
+        nc_log("xog-net", "socket %d left blocking: fcntl errno %d, FIONBIO errno %d, SO_NBIO errno %d", fd, err,
+               ioctl_err, errno);
+        return 0;   /* libslirp asserts on a failure: a blocking socket beats the app aborting */
+    }
+    default:
+        errno = err;
+        return -1;
+    }
+}
