@@ -5,6 +5,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <iosfwd>
 #include <string>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -27,6 +28,10 @@ const char *pgraph_vk_get_device_name(void);
 enum { CONFIG_DISPLAY_UI_ASPECT_RATIO_AUTO, CONFIG_DISPLAY_UI_ASPECT_RATIO_NATIVE = CONFIG_DISPLAY_UI_ASPECT_RATIO_AUTO,
        CONFIG_DISPLAY_UI_ASPECT_RATIO_4X3, CONFIG_DISPLAY_UI_ASPECT_RATIO_16X9 };
 enum { CONFIG_DISPLAY_UI_FIT_SCALE, CONFIG_DISPLAY_UI_FIT_STRETCH };
+// The Xbox dashboard's picture, set in its quick menu (touchpad) while it runs. Its own enum: a game keeps Stretch in its fit,
+// the dashboard has no fit. Auto sends no aspect= line, so its start is as before.
+enum { CONFIG_DASH_ASPECT_AUTO, CONFIG_DASH_ASPECT_4X3, CONFIG_DASH_ASPECT_16X9, CONFIG_DASH_ASPECT_STRETCH,
+       CONFIG_DASH_ASPECT__COUNT };
 enum { CONFIG_UPSCALE_SMOOTH, CONFIG_UPSCALE_SHARP, CONFIG_UPSCALE_CAS };   // CAS: patch 247
 enum { CONFIG_FPS_OFF, CONFIG_FPS_ON, CONFIG_FPS_FULL };
 enum { CONFIG_SYS_AVPACK_HDTV, CONFIG_SYS_AVPACK_COMPOSITE, CONFIG_SYS_AVPACK_SVIDEO, CONFIG_SYS_AVPACK_SCART,
@@ -58,8 +63,14 @@ struct XogConfig {
     bool fastforward = false;   // patch 253: swipe right on the touchpad in a game = x2 (Xbox games only)
     bool sides = false;
     int sides_style = 0;
+    int dashboard_aspect = CONFIG_DASH_ASPECT_AUTO;   // the Xbox dashboard's aspect ratio
 };
 extern XogConfig g_cfg;
+// settings.cc: settings.txt's text (missing keys keep their values; old files get the newer defaults once)
+void XogSettingsWrite(std::ostream &f, const XogConfig &c);
+void XogSettingsRead(std::istream &f, XogConfig &c);
+// dashboard-start.cc: the Xbox dashboard's start lines from Settings and its language
+std::string XogDashboardStartLines(const XogConfig &c, int language);
 void xemu_settings_save(void);
 void xemu_settings_load(void);
 const char *xemu_settings_get_base_path(void);

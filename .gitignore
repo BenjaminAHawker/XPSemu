@@ -31,3 +31,6 @@ build.log
 /ps5/builds/
 /ps5/deps/prefix/
 /ps5/deps/src/
+
+# macOS Finder metadata
+.DS_Store

@@ -24,8 +24,8 @@
 #define XOG_VERSION_TEXT "Alpha " XOG_VTXT(XOG_FAKE_VERSION)
 #define XOG_VERSION_NUM XOG_FAKE_VERSION
 #else
-#define XOG_VERSION_TEXT "Alpha 3.5"
-#define XOG_VERSION_NUM 3.5
+#define XOG_VERSION_TEXT "Alpha 3.6"
+#define XOG_VERSION_NUM 3.6
 #endif
 
 // At startup (not back from a game): the quiet check (a notification when
