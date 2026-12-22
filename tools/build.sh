@@ -31,6 +31,13 @@ if [ "$(cat "$HOME/ps5/xog-writefix/build/fake_version" 2>/dev/null)" != "$fv" ]
   touch "$B/ps5/ui/updater.cc" "$B/ps5/ui/dashboard.cc"
 fi
 [ -n "$fv" ] && echo "plays version $fv"
+# BUILD_LABEL=develop.1a2b3c4d: shown after the version, so a tester's report says which build it was.
+bl="${BUILD_LABEL:-}"
+if [ "$(cat "$out/build_label" 2>/dev/null)" != "$bl" ]; then
+  mkdir -p "$out"; echo "$bl" > "$out/build_label"
+  touch "$B/ps5/ui/updater.cc" "$B/ps5/ui/dashboard.cc"
+fi
+[ -n "$bl" ] && echo "label $bl"
 mkdir -p "$out/obj" "$out/err" "$out/stubs" "$out/ld"
 cd "$core" || exit 1
 
@@ -39,6 +46,7 @@ cd "$core" || exit 1
 COMMON="-O2 -march=znver2 -w -fno-delete-null-pointer-checks -ffunction-sections -fdata-sections -include xog_ps5.h -D_GNU_SOURCE -D__BSD_VISIBLE=1 -DCONFIG_VULKAN=1 -DHAKUX_HLE_GPU=1 -DHAKUX_NATIVE_CORE=1 -DVK_NO_PROTOTYPES -I $B/ps5/include -I $B/ps5/src -I $core -I $core/native -I $core/native/compat/glib -I $deps/root -I $deps/volk -I $deps/vma/include -I $deps/glslang -I $deps/spirv_reflect -I $deps/root/subprojects/nv2a_vsh_cpu/src -I $deps/libslirp/src -I $deps/libchdr/include -I $core/external/fex/External/xxhash -I $vk/.deps/native/zlib/root/usr/include -I $HOME/ps5/PS5_Mesa/include -DIMGUI_IMPL_VULKAN_USE_VOLK -I $B/ps5/ui -I $HOME/ps5/xemu/subprojects/imgui -I $HOME/ps5/xemu/subprojects/imgui/backends -I $HOME/ps5/xemu/ui/thirdparty/stb_image -I $HOME/ps5/xemu/ui/thirdparty/fpng -I $HOME/ps5/xemu/ui/thirdparty/fa -I $HOME/ps5/xemu/ps5/deps/prefix/include"
 
 [ -n "${FAKE_VERSION:-}" ] && COMMON="$COMMON -DXOG_FAKE_VERSION=$FAKE_VERSION"
+[ -n "$bl" ] && COMMON="$COMMON -DXOG_BUILD_LABEL=$bl"
 
 list_sources() {
   # hakuX's own lists (native/CMakeLists.txt, cmake/hle.cmake), less FEX and Android.

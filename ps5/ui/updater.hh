@@ -18,13 +18,18 @@
 #include <string>
 
 // This app's version: the System page shows the text, updates compare the number.
-#ifdef XOG_FAKE_VERSION     // a test build that plays an older version, to try updating (build.sh FAKE_VERSION=3.1)
 #define XOG_VTXT2(x) #x
 #define XOG_VTXT(x) XOG_VTXT2(x)
-#define XOG_VERSION_TEXT "Alpha " XOG_VTXT(XOG_FAKE_VERSION)
+#ifdef XOG_BUILD_LABEL      // which build this is, after the version (build.sh BUILD_LABEL=develop.1a2b3c4d)
+#define XOG_LABEL_TEXT " (" XOG_VTXT(XOG_BUILD_LABEL) ")"
+#else
+#define XOG_LABEL_TEXT ""
+#endif
+#ifdef XOG_FAKE_VERSION     // a test build that plays an older version, to try updating (build.sh FAKE_VERSION=3.1)
+#define XOG_VERSION_TEXT "Alpha " XOG_VTXT(XOG_FAKE_VERSION) XOG_LABEL_TEXT
 #define XOG_VERSION_NUM XOG_FAKE_VERSION
 #else
-#define XOG_VERSION_TEXT "Alpha 3.6"
+#define XOG_VERSION_TEXT "Alpha 3.6" XOG_LABEL_TEXT
 #define XOG_VERSION_NUM 3.6
 #endif
 

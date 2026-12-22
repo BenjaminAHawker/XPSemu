@@ -135,6 +135,16 @@ On the dashboard: **△** on a game opens its settings, **OPTIONS** searches you
 
 **Toolchain:** PS5 payload SDK and RADV from [PS5_Vulkan](https://github.com/mihawk-99/PS5_Vulkan) (built first), on Linux or WSL. curl and mbedTLS built for the PS5.
 
+On x86_64 Ubuntu 24.04, `tools/setup-toolchain.sh` sets all of it up in `~/ps5`:
+
+```bash
+sudo apt-get install -y $(tools/setup-toolchain.sh --packages)
+tools/setup-toolchain.sh    # about 15 minutes the first time
+bash tools/build.sh           # ~/ps5/xog-writefix/dist/PPSA97360, the test title
+```
+
+Every push to `develop` is built the same way and published as the `develop-latest` pre-release (`.github/workflows/ps5-develop.yml`).
+
 ---
 
 ## Credits
