@@ -33,6 +33,8 @@ jobs:
         persist-credentials: false
     - name: Host tests
       run: make -C tests/ps5 -j"$(nproc)"
+    - name: Host tests with AddressSanitizer and UBSan
+      run: make -C tests/ps5 -j"$(nproc)" SANITIZE=1
     - name: Install dependencies
       run: |
         sudo apt-get update -qq

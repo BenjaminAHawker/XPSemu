@@ -3,6 +3,7 @@
 ```bash
 make -C tests/ps5            # build and run every test (Linux or macOS, C++20)
 ./tests/ps5/build/ps5-tests settings_ignores_junk_lines   # one test by name
+make -C tests/ps5 SANITIZE=1 # the same tests with AddressSanitizer and UBSan
 make -C tests/ps5 clean
 ```
 
